@@ -1,0 +1,42 @@
+name: Build arm64 lib (16KB)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack sources
+        run: |
+          unzip -q src.zip
+          ls -la
+
+      - name: Find or install NDK, then build
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -x "$NDK/ndk-build" ]; then
+            NDK=$(ls -d "$SDK"/ndk/*/ 2>/dev/null | sort -V | tail -1 || true)
+            NDK="${NDK%/}"
+          fi
+          if [ ! -x "$NDK/ndk-build" ]; then
+            echo "NDK not found, installing r27c via sdkmanager"
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+            NDK="$SDK/ndk/27.2.12479018"
+          fi
+          echo "Using NDK: $NDK"
+          export ANDROID_NDK_HOME="$NDK"
+          chmod +x build_arm64.sh
+          ./build_arm64.sh
+
+      - name: Show alignment (should end with 0x4000)
+        run: readelf -lW lib/arm64-v8a/libjni_latinime_pt2_new.so | grep LOAD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libjni_latinime_pt2_new-arm64
+          path: lib/arm64-v8a/libjni_latinime_pt2_new.so
